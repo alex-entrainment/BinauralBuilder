@@ -2,7 +2,12 @@
 
 import numpy as np
 import numba
-from .common import calculate_transition_alpha
+from .common import (
+    calculate_transition_alpha,
+    _frac,
+    amp_osc_waveform,
+    AMP_OSC_SHAPE_MAP,
+)
 
 
 def monaural_beat_stereo_amps(duration, sample_rate=44100, **params):
@@ -20,6 +25,9 @@ def monaural_beat_stereo_amps(duration, sample_rate=44100, **params):
     aOF      = float(params.get('ampOscFreq',   0.0))
     # New: ampOscPhaseOffset for monaural (applies to both L and R mixed signal)
     aOP      = float(params.get('ampOscPhaseOffset', 0.0))
+    ampOscShape_str = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape_str, 0)
+    ampOscPulseDuty = float(params.get('ampOscPulseDuty', 0.5))
 
     N = int(duration * sample_rate)
     return _monaural_beat_stereo_amps_core(
@@ -28,7 +36,8 @@ def monaural_beat_stereo_amps(duration, sample_rate=44100, **params):
         baseF, beatF,
         start_l, start_u,
         phiF, phiR,
-        aOD, aOF, aOP
+        aOD, aOF, aOP,
+        ampOscShape_int, ampOscPulseDuty
     )
 
 
@@ -39,7 +48,8 @@ def _monaural_beat_stereo_amps_core(
     baseF, beatF,
     start_l, start_u, # start phases for lower and upper components
     phiF, phiR,       # phase oscillation freq and range
-    aOD, aOF, aOP     # amplitude oscillation depth, freq, phase offset
+    aOD, aOF, aOP,    # amplitude oscillation depth, freq, phase offset
+    ampOscShape, ampOscPulseDuty  # amplitude oscillator waveform shape
 ):
     if N <= 0:
         return np.zeros((0,2), dtype=np.float32)
@@ -97,9 +107,9 @@ def _monaural_beat_stereo_amps_core(
 
     if current_aOD != 0.0 and aOF != 0.0:
         for i in numba.prange(N):
-            # Original form: m = (1.0 - depth/2.0) + (depth/2.0)*np.sin(2*np.pi*aOF*t[i])
-            # Adding aOP:
-            mod_val = (1.0 - current_aOD/2.0) + (current_aOD/2.0) * np.sin(2*np.pi*aOF*t[i] + aOP)
+            phase_frac = _frac(aOF * t[i] + aOP / (2.0 * np.pi))
+            waveform_val = amp_osc_waveform(phase_frac, 0.0, ampOscShape, ampOscPulseDuty)
+            mod_val = (1.0 - current_aOD/2.0) + (current_aOD/2.0) * waveform_val
             mix_L[i] *= mod_val
             mix_R[i] *= mod_val
             
@@ -150,6 +160,10 @@ def monaural_beat_stereo_amps_transition(
     eAOF = float(params.get('endAmpOscFreq', sAOF))
     sAOP = float(params.get('startAmpOscPhaseOffset', params.get('ampOscPhaseOffset', 0.0))) # New
     eAOP = float(params.get('endAmpOscPhaseOffset', sAOP))
+    ampOscShape_str = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape_str, 0)
+    sAOPD = float(params.get('startAmpOscPulseDuty', params.get('ampOscPulseDuty', 0.5)))
+    eAOPD = float(params.get('endAmpOscPulseDuty', sAOPD))
 
     N = int(duration * sample_rate)
     curve = params.get('transition_curve', 'linear')
@@ -163,6 +177,7 @@ def monaural_beat_stereo_amps_transition(
         sStartPhaseL, eStartPhaseL, sStartPhaseU, eStartPhaseU,
         sPhiF, ePhiF, sPhiR, ePhiR,
         sAOD, eAOD, sAOF, eAOF, sAOP, eAOP,
+        ampOscShape_int, sAOPD, eAOPD,
         alpha_arr
     )
 
@@ -175,6 +190,7 @@ def _monaural_beat_stereo_amps_transition_core(
     sSPL, eSPL, sSPU, eSPU,                         # Start Phases (lower, upper)
     sPhiF, ePhiF, sPhiR, ePhiR,                     # Phase Osc
     sAOD, eAOD, sAOF, eAOF, sAOP, eAOP,              # Amp Osc
+    ampOscShape, sAOPD, eAOPD,                        # Amp Osc Shape + pulse duty
     alpha_arr
 ):
     if N <= 0:
@@ -259,8 +275,11 @@ def _monaural_beat_stereo_amps_transition_core(
         if current_aOD_i > 2.0: current_aOD_i = 2.0
 
         if current_aOD_i != 0.0 and aOF_arr[i] != 0.0:
-            mod_val = (1.0 - current_aOD_i/2.0) + \
-                      (current_aOD_i/2.0) * np.sin(2*np.pi*aOF_arr[i]*t_arr[i] + aOP_arr[i])
+            alpha_i = alpha_arr[i] if alpha_arr.size == N else (i / (N - 1) if N > 1 else 0.0)
+            duty_i = sAOPD + (eAOPD - sAOPD) * alpha_i
+            phase_frac = _frac(aOF_arr[i] * t_arr[i] + aOP_arr[i] / (2.0 * np.pi))
+            waveform_val = amp_osc_waveform(phase_frac, 0.0, ampOscShape, duty_i)
+            mod_val = (1.0 - current_aOD_i/2.0) + (current_aOD_i/2.0) * waveform_val
             mix_L[i] *= mod_val
             mix_R[i] *= mod_val
 

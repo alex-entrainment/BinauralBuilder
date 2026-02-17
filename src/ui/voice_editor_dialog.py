@@ -102,6 +102,8 @@ PARAM_TOOLTIPS = {
         'freqOscSkewR': 'Skew factor for right channel frequency modulation waveform.',
         'freqOscPhaseOffsetR': 'Phase offset for right channel frequency modulation.',
         'freqOscShape': 'Waveform shape for frequency modulation ("sine" or "triangle").',
+        'ampOscShape': 'Waveform shape for amplitude modulation (sine, square, triangle, trapezoid, or pulse).',
+        'ampOscPulseDuty': 'Duty cycle for pulse-wave amplitude modulation (0.0–1.0). Only used when ampOscShape is "pulse".',
         'phaseOscFreq': 'Frequency of phase modulation applied to both channels.',
         'phaseOscRange': 'Range of phase modulation in radians.',
     }
@@ -1406,6 +1408,12 @@ class VoiceEditorDialog(QDialog): # Standard class name
             val_to_set = value if value in ['sine', 'triangle'] else 'sine'
             widget.setCurrentText(str(val_to_set))
             widget.setMinimumWidth(width)
+        elif base_name.endswith('ampOscShape') and type_hint == 'str':
+            widget = QComboBox()
+            widget.addItems(['sine', 'square', 'triangle', 'trapezoid', 'pulse'])
+            val_to_set = value if value in ['sine', 'square', 'triangle', 'trapezoid', 'pulse'] else 'sine'
+            widget.setCurrentText(str(val_to_set))
+            widget.setMinimumWidth(width)
         elif base_name.endswith('panType') and type_hint == 'str':
             widget = QComboBox()
             widget.addItems(['linear', 'inward', 'outward'])
@@ -2524,7 +2532,9 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('ampL', 0.5), ('ampR', 0.5),
                 ('baseFreq', 200.0), ('beatFreq', 4.0), ('leftHigh', False),
                 ('startPhaseL', 0.0), ('startPhaseR', 0.0),
-                ('ampOscDepthL', 0.0), ('ampOscFreqL', 0.0), ('ampOscPhaseOffsetL', 0.0), ('ampOscDepthR', 0.0), ('ampOscFreqR', 0.0), ('ampOscPhaseOffsetR', 0.0), ('freqOscRangeL', 0.0), ('freqOscFreqL', 0.0), ('freqOscSkewL', 0.0), ('freqOscPhaseOffsetL', 0.0), ('freqOscRangeR', 0.0), ('freqOscFreqR', 0.0), ('freqOscSkewR', 0.0), ('freqOscPhaseOffsetR', 0.0), ('freqOscShape', 'sine'), ('phaseOscFreq', 0.0), ('phaseOscRange', 0.0),
+                ('ampOscDepthL', 0.0), ('ampOscFreqL', 0.0), ('ampOscPhaseOffsetL', 0.0), ('ampOscDepthR', 0.0), ('ampOscFreqR', 0.0), ('ampOscPhaseOffsetR', 0.0),
+                ('ampOscShape', 'sine'), ('ampOscPulseDuty', 0.5),
+                ('freqOscRangeL', 0.0), ('freqOscFreqL', 0.0), ('freqOscSkewL', 0.0), ('freqOscPhaseOffsetL', 0.0), ('freqOscRangeR', 0.0), ('freqOscFreqR', 0.0), ('freqOscSkewR', 0.0), ('freqOscPhaseOffsetR', 0.0), ('freqOscShape', 'sine'), ('phaseOscFreq', 0.0), ('phaseOscRange', 0.0),
                 ('pan', 0.0), ('panRangeMin', 0.0), ('panRangeMax', 0.0), ('panType', 'linear'), ('panFreq', 0.0)
             ],
             "transition": [
@@ -2534,6 +2544,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('startAmpOscDepthL', 0.0), ('endAmpOscDepthL', 0.0), ('startAmpOscFreqL', 0.0), ('endAmpOscFreqL', 0.0),
                 ('startAmpOscPhaseOffsetL', 0.0), ('endAmpOscPhaseOffsetL', 0.0), ('startAmpOscDepthR', 0.0), ('endAmpOscDepthR', 0.0),
                 ('startAmpOscFreqR', 0.0), ('endAmpOscFreqR', 0.0), ('startAmpOscPhaseOffsetR', 0.0), ('endAmpOscPhaseOffsetR', 0.0),
+                ('ampOscShape', 'sine'), ('startAmpOscPulseDuty', 0.5), ('endAmpOscPulseDuty', 0.5),
                 ('startFreqOscRangeL', 0.0), ('endFreqOscRangeL', 0.0), ('startFreqOscFreqL', 0.0), ('endFreqOscFreqL', 0.0),
                 ('startFreqOscSkewL', 0.0), ('endFreqOscSkewL', 0.0), ('startFreqOscPhaseOffsetL', 0.0), ('endFreqOscPhaseOffsetL', 0.0),
                 ('startFreqOscRangeR', 0.0), ('endFreqOscRangeR', 0.0), ('startFreqOscFreqR', 0.0), ('endFreqOscFreqR', 0.0),
@@ -2555,7 +2566,8 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('baseFreq', 200.0), ('beatFreq', 4.0),
                 ('startPhaseL', 0.0), ('startPhaseR', 0.0),
                 ('phaseOscFreq', 0.0), ('phaseOscRange', 0.0),
-                ('ampOscDepth', 0.0), ('ampOscFreq', 0.0), ('ampOscPhaseOffset', 0.0)
+                ('ampOscDepth', 0.0), ('ampOscFreq', 0.0), ('ampOscPhaseOffset', 0.0),
+                ('ampOscShape', 'sine'), ('ampOscPulseDuty', 0.5)
             ],
             "transition": [
                 ('start_amp_lower_L', 0.5), ('end_amp_lower_L', 0.5),
@@ -2571,6 +2583,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('start_ampOscDepth', 0.0), ('end_ampOscDepth', 0.0),
                 ('start_ampOscFreq', 0.0), ('end_ampOscFreq', 0.0),
                 ('start_ampOscPhaseOffset', 0.0), ('end_ampOscPhaseOffset', 0.0),
+                ('ampOscShape', 'sine'), ('startAmpOscPulseDuty', 0.5), ('endAmpOscPulseDuty', 0.5),
                 ('initial_offset', 0.0), ('duration', 0.0), ('transition_curve', 'linear')
             ]
         },
@@ -2588,6 +2601,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('freqOscPhaseOffsetL', 0.0), ('freqOscPhaseOffsetR', 0.0),
                 ('ampOscPhaseOffsetL', 0.0), ('ampOscPhaseOffsetR', 0.0),
                 ('ampOscSkewL', 0.0), ('ampOscSkewR', 0.0),
+                ('ampOscShape', 'sine'), ('ampOscPulseDuty', 0.5),
                 ('phaseOscFreq', 0.0), ('phaseOscRange', 0.0),
                 ('rampPercent', 0.2), ('gapPercent', 0.15),
                 ('harmonicSuppression', False),
@@ -2618,6 +2632,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('startAmpOscPhaseOffsetR', 0.0), ('endAmpOscPhaseOffsetR', 0.0),
                 ('startAmpOscSkewL', 0.0), ('endAmpOscSkewL', 0.0),
                 ('startAmpOscSkewR', 0.0), ('endAmpOscSkewR', 0.0),
+                ('ampOscShape', 'sine'), ('startAmpOscPulseDuty', 0.5), ('endAmpOscPulseDuty', 0.5),
                 ('startPhaseOscFreq', 0.0), ('endPhaseOscFreq', 0.0),
                 ('startPhaseOscRange', 0.0), ('endPhaseOscRange', 0.0),
                 ('startRampPercent', 0.2), ('endRampPercent', 0.2),
@@ -2646,6 +2661,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('freqOscPhaseOffsetL', 0.0), ('freqOscPhaseOffsetR', 0.0),
                 ('ampOscPhaseOffsetL', 0.0), ('ampOscPhaseOffsetR', 0.0),
                 ('ampOscSkewL', 0.0), ('ampOscSkewR', 0.0),
+                ('ampOscShape', 'sine'), ('ampOscPulseDuty', 0.5),
                 ('phaseOscFreq', 0.0), ('phaseOscRange', 0.0),
                 ('rampPercent', 0.2), ('gapPercent', 0.15),
                 ('harmonicSuppression', False),
@@ -2676,6 +2692,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('startAmpOscPhaseOffsetR', 0.0), ('endAmpOscPhaseOffsetR', 0.0),
                 ('startAmpOscSkewL', 0.0), ('endAmpOscSkewL', 0.0),
                 ('startAmpOscSkewR', 0.0), ('endAmpOscSkewR', 0.0),
+                ('ampOscShape', 'sine'), ('startAmpOscPulseDuty', 0.5), ('endAmpOscPulseDuty', 0.5),
                 ('startPhaseOscFreq', 0.0), ('endPhaseOscFreq', 0.0),
                 ('startPhaseOscRange', 0.0), ('endPhaseOscRange', 0.0),
                 ('startRampPercent', 0.2), ('endRampPercent', 0.2),
@@ -2705,6 +2722,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('harmonicSuppression', False),
                 ('ampOscDepthL', 0.0), ('ampOscFreqL', 0.0), ('ampOscPhaseOffsetL', 0.0),
                 ('ampOscDepthR', 0.0), ('ampOscFreqR', 0.0), ('ampOscPhaseOffsetR', 0.0),
+                ('ampOscShape', 'sine'), ('ampOscPulseDuty', 0.5),
                 ('freqOscRangeL', 0.0), ('freqOscFreqL', 0.0), ('freqOscSkewL', 0.0), ('freqOscPhaseOffsetL', 0.0),
                 ('freqOscRangeR', 0.0), ('freqOscFreqR', 0.0), ('freqOscSkewR', 0.0), ('freqOscPhaseOffsetR', 0.0),
                 ('freqOscShape', 'sine'),
@@ -2738,6 +2756,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('startAmpOscPhaseOffsetL', 0.0), ('endAmpOscPhaseOffsetL', 0.0),
                 ('startAmpOscDepthR', 0.0), ('endAmpOscDepthR', 0.0), ('startAmpOscFreqR', 0.0), ('endAmpOscFreqR', 0.0),
                 ('startAmpOscPhaseOffsetR', 0.0), ('endAmpOscPhaseOffsetR', 0.0),
+                ('ampOscShape', 'sine'), ('startAmpOscPulseDuty', 0.5), ('endAmpOscPulseDuty', 0.5),
                 ('startFreqOscRangeL', 0.0), ('endFreqOscRangeL', 0.0), ('startFreqOscFreqL', 0.0), ('endFreqOscFreqL', 0.0),
                 ('startFreqOscSkewL', 0.0), ('endFreqOscSkewL', 0.0), ('startFreqOscPhaseOffsetL', 0.0), ('endFreqOscPhaseOffsetL', 0.0),
                 ('startFreqOscRangeR', 0.0), ('endFreqOscRangeR', 0.0), ('startFreqOscFreqR', 0.0), ('endFreqOscFreqR', 0.0),
