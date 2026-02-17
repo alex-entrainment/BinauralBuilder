@@ -10,6 +10,8 @@ from .common import (
     _frac,
     generate_pan_envelope,
     apply_pan_envelope,
+    amp_osc_waveform,
+    AMP_OSC_SHAPE_MAP,
 )
 
 
@@ -76,6 +78,7 @@ def _isochronic_tone_core(
     ampOscSkewL, ampOscSkewR,
     phaseOscFreq, phaseOscRange,
     rampPercent, gapPercent,
+    ampOscShape, ampOscPulseDuty,
 ):
     if N <= 0:
         return np.zeros((0, 2), dtype=np.float32), startPhaseL, startPhaseR
@@ -127,10 +130,10 @@ def _isochronic_tone_core(
         iso = _trapezoid_envelope_scalar(t_in_cycle, cycle_len, rampPercent, gapPercent)
 
         envL = 1.0 - ampOscDepthL * (
-            0.5 * (1.0 + skewed_sine_phase(_frac(ampOscFreqL * t + ampOscPhaseOffsetL/(2*np.pi)), ampOscSkewL))
+            0.5 * (1.0 + amp_osc_waveform(_frac(ampOscFreqL * t + ampOscPhaseOffsetL/(2*np.pi)), ampOscSkewL, ampOscShape, ampOscPulseDuty))
         )
         envR = 1.0 - ampOscDepthR * (
-            0.5 * (1.0 + skewed_sine_phase(_frac(ampOscFreqR * t + ampOscPhaseOffsetR/(2*np.pi)), ampOscSkewR))
+            0.5 * (1.0 + amp_osc_waveform(_frac(ampOscFreqR * t + ampOscPhaseOffsetR/(2*np.pi)), ampOscSkewR, ampOscShape, ampOscPulseDuty))
         )
 
         out[i, 0] = np.float32(np.sin(phL) * iso * envL * ampL)
@@ -175,6 +178,9 @@ def isochronic_tone(duration, sample_rate=44100, initial_offset=0.0, **params):
     ampOscPhaseOffsetR = float(params.get('ampOscPhaseOffsetR', 0.0))
     ampOscSkewL = float(params.get('ampOscSkewL', 0.0))
     ampOscSkewR = float(params.get('ampOscSkewR', 0.0))
+    ampOscShape_str = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape_str, 0)
+    ampOscPulseDuty = float(params.get('ampOscPulseDuty', 0.5))
     phaseOscFreq = float(params.get('phaseOscFreq', 0.0))
     phaseOscRange = float(params.get('phaseOscRange', 0.0))
 
@@ -215,6 +221,8 @@ def isochronic_tone(duration, sample_rate=44100, initial_offset=0.0, **params):
         phaseOscRange,
         rampPercent,
         gapPercent,
+        ampOscShape_int,
+        ampOscPulseDuty,
     )
 
     pan_min = min(pan_range_min, pan_range_max)
@@ -356,6 +364,10 @@ def isochronic_tone_transition(
     startPanPhase = float(params.get('startPanPhase', params.get('panPhase', 0.0)))
     endPanPhase = float(params.get('endPanPhase', startPanPhase))
 
+    ampOscShape_str = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape_str, 0)
+    startAmpOscPulseDuty = float(params.get('startAmpOscPulseDuty', params.get('ampOscPulseDuty', 0.5)))
+    endAmpOscPulseDuty = float(params.get('endAmpOscPulseDuty', startAmpOscPulseDuty))
 
     N = int(sample_rate * duration)
     if N <= 0:
@@ -455,19 +467,24 @@ def isochronic_tone_transition(
     iso_env = trapezoid_envelope_vectorized(t_in_cycle, cycle_len_array, ramp_percent_array, gap_percent_array)
 
 
-    skew_func = np.vectorize(skewed_sine_phase)
+    _amp_osc_vec = np.vectorize(amp_osc_waveform)
+    _duty_arr = startAmpOscPulseDuty + (endAmpOscPulseDuty - startAmpOscPulseDuty) * alpha
     env_amp_L = 1.0 - (startAODL + (endAODL - startAODL) * alpha) * (
-        0.5 * (1.0 + skew_func(
+        0.5 * (1.0 + _amp_osc_vec(
             _frac((startAOFL + (endAOFL - startAOFL) * alpha) * t +
                   (startAmpOscPhaseOffsetL + (endAmpOscPhaseOffsetL - startAmpOscPhaseOffsetL) * alpha) / (2*np.pi)),
             startAmpOscSkewL + (endAmpOscSkewL - startAmpOscSkewL) * alpha,
+            ampOscShape_int,
+            _duty_arr,
         ))
     )
     env_amp_R = 1.0 - (startAODR + (endAODR - startAODR) * alpha) * (
-        0.5 * (1.0 + skew_func(
+        0.5 * (1.0 + _amp_osc_vec(
             _frac((startAOFR + (endAOFR - startAOFR) * alpha) * t +
                   (startAmpOscPhaseOffsetR + (endAmpOscPhaseOffsetR - startAmpOscPhaseOffsetR) * alpha) / (2*np.pi)),
             startAmpOscSkewR + (endAmpOscSkewR - startAmpOscSkewR) * alpha,
+            ampOscShape_int,
+            _duty_arr,
         ))
     )
 

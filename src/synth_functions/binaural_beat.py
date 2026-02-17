@@ -8,6 +8,8 @@ from .common import (
     _frac,
     generate_pan_envelope,
     apply_pan_envelope,
+    amp_osc_waveform,
+    AMP_OSC_SHAPE_MAP,
 )
 from .spatial_ambi2d import spatialize_binaural_mid_only, generate_azimuth_trajectory
 
@@ -39,6 +41,9 @@ def binaural_beat(duration, sample_rate=44100, initial_offset=0.0, **params):
     ampOscSkewR = float(params.get('ampOscSkewR', 0.0))
     freqOscShape = str(params.get('freqOscShape', 'sine')).lower()
     shape_int = 1 if freqOscShape == 'triangle' else 0
+    ampOscShape = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape, 0)
+    ampOscPulseDuty = float(params.get('ampOscPulseDuty', 0.5))
     pOF = float(params.get('phaseOscFreq', 0.0))
     pOR = float(params.get('phaseOscRange', 0.0)) # in radians
 
@@ -136,6 +141,7 @@ def binaural_beat(duration, sample_rate=44100, initial_offset=0.0, **params):
         freqOscSkewL, freqOscSkewR,
         freqOscPhaseOffsetL, freqOscPhaseOffsetR,
         shape_int,
+        ampOscShape_int, ampOscPulseDuty,
         pos_arr, burst_arr
     )
 
@@ -215,6 +221,7 @@ def _binaural_beat_core(
     freqOscSkewL, freqOscSkewR,
     freqOscPhaseOffsetL, freqOscPhaseOffsetR,
     freqOscShape,
+    ampOscShape, ampOscPulseDuty,
     pos,   # int32[:] start indices
     burst  # float32[:] concatenated glitch samples
 ):
@@ -273,8 +280,8 @@ def _binaural_beat_core(
     for i in numba.prange(N): # Use prange
         phaseL = aOFL*t[i] + ampOscPhaseOffsetL/(2*np.pi)
         phaseR = aOFR*t[i] + ampOscPhaseOffsetR/(2*np.pi)
-        envL[i] = 1.0 - aODL * (0.5*(1.0 + skewed_sine_phase(_frac(phaseL), ampOscSkewL)))
-        envR[i] = 1.0 - aODR * (0.5*(1.0 + skewed_sine_phase(_frac(phaseR), ampOscSkewR)))
+        envL[i] = 1.0 - aODL * (0.5*(1.0 + amp_osc_waveform(_frac(phaseL), ampOscSkewL, ampOscShape, ampOscPulseDuty)))
+        envR[i] = 1.0 - aODR * (0.5*(1.0 + amp_osc_waveform(_frac(phaseR), ampOscSkewR, ampOscShape, ampOscPulseDuty)))
 
     out = np.empty((N,2), dtype=np.float32)
     for i in numba.prange(N): # Use prange
@@ -407,6 +414,10 @@ def binaural_beat_transition(
 
     freqOscShape = str(params.get('freqOscShape', 'sine')).lower()
     shape_int = 1 if freqOscShape == 'triangle' else 0
+    ampOscShape = str(params.get('ampOscShape', 'sine')).lower()
+    ampOscShape_int = AMP_OSC_SHAPE_MAP.get(ampOscShape, 0)
+    startAmpOscPulseDuty = float(params.get('startAmpOscPulseDuty', params.get('ampOscPulseDuty', 0.5)))
+    endAmpOscPulseDuty = float(params.get('endAmpOscPulseDuty', startAmpOscPulseDuty))
 
     # Glitch parameters (using average for pre-computation)
     s_glitchInterval = float(params.get('startGlitchInterval', params.get('glitchInterval', 0.0)))
@@ -511,6 +522,7 @@ def binaural_beat_transition(
         startFreqOscPhaseOffsetL, endFreqOscPhaseOffsetL,
         startFreqOscPhaseOffsetR, endFreqOscPhaseOffsetR,
         shape_int,
+        ampOscShape_int, startAmpOscPulseDuty, endAmpOscPulseDuty,
         pos_arr, burst_arr, # Pass pre-calculated glitches
         alpha_arr
     )
@@ -597,6 +609,7 @@ def _binaural_beat_transition_core(
     startFreqOscPhaseOffsetL, endFreqOscPhaseOffsetL,
     startFreqOscPhaseOffsetR, endFreqOscPhaseOffsetR,
     freqOscShape,
+    ampOscShape, startAmpOscPulseDuty, endAmpOscPulseDuty,
     pos, burst, # Glitch arrays (static for this core run)
     alpha_arr
 ):
@@ -727,10 +740,12 @@ def _binaural_beat_transition_core(
     envL = np.empty(N, np.float64)
     envR = np.empty(N, np.float64)
     for i in numba.prange(N): # Parallel
+        alpha_i = alpha_arr[i] if alpha_arr.size == N else (i / (N - 1) if N > 1 else 0.0)
+        duty_i = startAmpOscPulseDuty + (endAmpOscPulseDuty - startAmpOscPulseDuty) * alpha_i
         phL_env = aOFL_arr[i]*t_arr[i] + ampOscPhaseOffsetL_arr[i]/(2*np.pi)
         phR_env = aOFR_arr[i]*t_arr[i] + ampOscPhaseOffsetR_arr[i]/(2*np.pi)
-        envL[i] = 1.0 - aODL_arr[i] * (0.5*(1.0 + skewed_sine_phase(_frac(phL_env), ampOscSkewL_arr[i])))
-        envR[i] = 1.0 - aODR_arr[i] * (0.5*(1.0 + skewed_sine_phase(_frac(phR_env), ampOscSkewR_arr[i])))
+        envL[i] = 1.0 - aODL_arr[i] * (0.5*(1.0 + amp_osc_waveform(_frac(phL_env), ampOscSkewL_arr[i], ampOscShape, duty_i)))
+        envR[i] = 1.0 - aODR_arr[i] * (0.5*(1.0 + amp_osc_waveform(_frac(phR_env), ampOscSkewR_arr[i], ampOscShape, duty_i)))
 
     # Generate output
     out = np.empty((N, 2), dtype=np.float32)

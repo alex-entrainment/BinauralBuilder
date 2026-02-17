@@ -10,6 +10,10 @@ try:  # numba is optional and may be unavailable on some platforms (e.g. Windows
 except Exception:  # pragma: no cover
     numba = None
 
+AMP_OSC_SHAPE_MAP = {'sine': 0, 'square': 1, 'triangle': 2, 'trapezoid': 3, 'pulse': 4}
+AMP_OSC_SHAPES = list(AMP_OSC_SHAPE_MAP.keys())
+
+
 def sine_wave(freq, t, phase: float=0):
     """Generate a sine wave at a constant frequency using an absolute time base."""
     freq = float(freq)
@@ -87,6 +91,62 @@ if numba is not None:
         else:
             local = (phase_fraction - frac) / (1.0 - frac)
             return 1.0 - 2.0 * local
+
+    @numba.njit(fastmath=True, inline="always")
+    def square_wave_phase(phase_fraction, skew):
+        """Square wave with skew-adjustable duty cycle.
+
+        ``phase_fraction`` is in [0, 1).  ``skew`` shifts the duty cycle:
+        0.0 gives 50 %, positive values increase on-time.
+        """
+        threshold = 0.5 + 0.5 * skew
+        if threshold <= 0.0:
+            threshold = 1e-9
+        if threshold >= 1.0:
+            threshold = 1.0 - 1e-9
+        if phase_fraction < threshold:
+            return 1.0
+        return -1.0
+
+    @numba.njit(fastmath=True, inline="always")
+    def trapezoid_wave_phase(phase_fraction, skew):
+        """Trapezoid wave – a skewed triangle clipped to flat tops/bottoms."""
+        tri = skewed_triangle_phase(phase_fraction, skew)
+        val = tri * 2.0
+        if val > 1.0:
+            return 1.0
+        if val < -1.0:
+            return -1.0
+        return val
+
+    @numba.njit(fastmath=True, inline="always")
+    def pulse_wave_phase(phase_fraction, duty):
+        """Pulse wave with configurable duty cycle (0.0–1.0)."""
+        if duty <= 0.0:
+            return -1.0
+        if duty >= 1.0:
+            return 1.0
+        if phase_fraction < duty:
+            return 1.0
+        return -1.0
+
+    @numba.njit(fastmath=True, inline="always")
+    def amp_osc_waveform(phase_fraction, skew, shape_int, duty):
+        """Dispatch to the selected amplitude-oscillator waveform.
+
+        ``shape_int``: 0 = sine, 1 = square, 2 = triangle,
+        3 = trapezoid, 4 = pulse.
+        """
+        if shape_int == 1:
+            return square_wave_phase(phase_fraction, skew)
+        elif shape_int == 2:
+            return skewed_triangle_phase(phase_fraction, skew)
+        elif shape_int == 3:
+            return trapezoid_wave_phase(phase_fraction, skew)
+        elif shape_int == 4:
+            return pulse_wave_phase(phase_fraction, duty)
+        return skewed_sine_phase(phase_fraction, skew)
+
 else:
     def _frac(x):
         """Return the fractional part of x."""
@@ -127,6 +187,49 @@ else:
         else:
             local = (phase_fraction - frac) / (1.0 - frac)
             return 1.0 - 2.0 * local
+
+    def square_wave_phase(phase_fraction, skew):
+        """Square wave with skew-adjustable duty cycle."""
+        threshold = 0.5 + 0.5 * skew
+        if threshold <= 0.0:
+            threshold = 1e-9
+        if threshold >= 1.0:
+            threshold = 1.0 - 1e-9
+        if phase_fraction < threshold:
+            return 1.0
+        return -1.0
+
+    def trapezoid_wave_phase(phase_fraction, skew):
+        """Trapezoid wave – a skewed triangle clipped to flat tops/bottoms."""
+        tri = skewed_triangle_phase(phase_fraction, skew)
+        val = tri * 2.0
+        if val > 1.0:
+            return 1.0
+        if val < -1.0:
+            return -1.0
+        return val
+
+    def pulse_wave_phase(phase_fraction, duty):
+        """Pulse wave with configurable duty cycle (0.0–1.0)."""
+        if duty <= 0.0:
+            return -1.0
+        if duty >= 1.0:
+            return 1.0
+        if phase_fraction < duty:
+            return 1.0
+        return -1.0
+
+    def amp_osc_waveform(phase_fraction, skew, shape_int, duty):
+        """Dispatch to the selected amplitude-oscillator waveform."""
+        if shape_int == 1:
+            return square_wave_phase(phase_fraction, skew)
+        elif shape_int == 2:
+            return skewed_triangle_phase(phase_fraction, skew)
+        elif shape_int == 3:
+            return trapezoid_wave_phase(phase_fraction, skew)
+        elif shape_int == 4:
+            return pulse_wave_phase(phase_fraction, duty)
+        return skewed_sine_phase(phase_fraction, skew)
 
 def adsr_envelope(t, attack=0.01, decay=0.1, sustain_level=0.8, release=0.1):
     """
