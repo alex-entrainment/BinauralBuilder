@@ -313,6 +313,9 @@ class TrackEditorApp(QMainWindow):
                 "parallel_voices_max_workers": 4,
                 "parallel_max_memory_gb": sound_creator.DEFAULT_MAX_CONCURRENT_MEMORY_GB,
                 "parallel_backend": "thread",
+                "preserve_relative_step_loudness": False,
+                "continuity_max_db_step": 3.0,
+                "continuity_window_ms": 200,
             },
             "background_noise": {
                 "file_path": "",
@@ -649,10 +652,55 @@ class TrackEditorApp(QMainWindow):
 
         self._update_parallel_controls_enabled()
 
+        # --- Loudness Continuity Controls ---
+        loudness_layout = QGridLayout()
+
+        self.loudness_continuity_checkbox = QCheckBox("Preserve relative loudness between steps")
+        self.loudness_continuity_checkbox.setToolTip(
+            "Prevents perceived loudness jumps when some voices drop\n"
+            "out between adjacent steps. Adjusts gain so the transition\n"
+            "sounds smooth even when the number of active voices changes."
+        )
+        self.loudness_continuity_checkbox.toggled.connect(
+            self._update_loudness_continuity_controls_enabled
+        )
+        loudness_layout.addWidget(self.loudness_continuity_checkbox, 0, 0, 1, 2)
+
+        loudness_layout.addWidget(QLabel("Max adjustment per step (dB):"), 1, 0)
+        self.continuity_max_db_spin = QDoubleSpinBox()
+        self.continuity_max_db_spin.setRange(0.1, 24.0)
+        self.continuity_max_db_spin.setDecimals(1)
+        self.continuity_max_db_spin.setSingleStep(0.5)
+        self.continuity_max_db_spin.setSuffix(" dB")
+        self.continuity_max_db_spin.setValue(3.0)
+        self.continuity_max_db_spin.setToolTip(
+            "Maximum loudness correction applied at each step boundary.\n"
+            "Limits the adjustment to avoid over-compensation.\n"
+            "Default: 3.0 dB."
+        )
+        loudness_layout.addWidget(self.continuity_max_db_spin, 1, 1)
+
+        loudness_layout.addWidget(QLabel("Analysis window (ms):"), 2, 0)
+        self.continuity_window_spin = QSpinBox()
+        self.continuity_window_spin.setRange(10, 5000)
+        self.continuity_window_spin.setSingleStep(50)
+        self.continuity_window_spin.setSuffix(" ms")
+        self.continuity_window_spin.setValue(200)
+        self.continuity_window_spin.setToolTip(
+            "Duration of audio analysed at each step boundary to\n"
+            "measure perceived loudness. Larger windows give a more\n"
+            "stable reading; smaller windows react faster.\n"
+            "Default: 200 ms."
+        )
+        loudness_layout.addWidget(self.continuity_window_spin, 2, 1)
+
+        self._update_loudness_continuity_controls_enabled()
+
         # Add a spacer to the right to prevent text fields from stretching too far
         globals_layout.setColumnStretch(1, 1)
         globals_layout.setColumnStretch(3, 1)
         globals_layout.addLayout(parallel_layout, 0, 3, 5, 1)
+        globals_layout.addLayout(loudness_layout, 5, 0, 3, 4)
         control_layout.addWidget(globals_groupbox, 2)
 
         # Generate Button
@@ -1085,6 +1133,11 @@ class TrackEditorApp(QMainWindow):
         self.parallel_max_memory_spin.setEnabled(enabled)
         self.parallel_backend_combo.setEnabled(enabled)
 
+    def _update_loudness_continuity_controls_enabled(self):
+        enabled = self.loudness_continuity_checkbox.isChecked()
+        self.continuity_max_db_spin.setEnabled(enabled)
+        self.continuity_window_spin.setEnabled(enabled)
+
     @pyqtSlot()
     def on_clip_select(self):
         self._update_clip_actions_state()
@@ -1149,6 +1202,17 @@ class TrackEditorApp(QMainWindow):
             if backend_value not in {"thread", "process"}:
                 raise ValueError("Parallel backend must be 'thread' or 'process'.")
             self.track_data["global_settings"]["parallel_backend"] = backend_value
+
+            # Loudness continuity settings
+            self.track_data["global_settings"]["preserve_relative_step_loudness"] = (
+                self.loudness_continuity_checkbox.isChecked()
+            )
+            self.track_data["global_settings"]["continuity_max_db_step"] = (
+                self.continuity_max_db_spin.value()
+            )
+            self.track_data["global_settings"]["continuity_window_ms"] = (
+                self.continuity_window_spin.value()
+            )
         except ValueError as e:
             QMessageBox.critical(self, "Input Error", f"Invalid global settings:\n{e}")
             return False
@@ -1190,6 +1254,25 @@ class TrackEditorApp(QMainWindow):
             backend_index = 0
         self.parallel_backend_combo.setCurrentIndex(backend_index)
         self._update_parallel_controls_enabled()
+
+        # Loudness continuity settings
+        self.loudness_continuity_checkbox.setChecked(
+            bool(settings.get("preserve_relative_step_loudness", False))
+        )
+
+        max_db_setting = settings.get("continuity_max_db_step")
+        if isinstance(max_db_setting, (int, float)) and max_db_setting > 0:
+            self.continuity_max_db_spin.setValue(float(max_db_setting))
+        else:
+            self.continuity_max_db_spin.setValue(3.0)
+
+        window_setting = settings.get("continuity_window_ms")
+        if isinstance(window_setting, (int, float)) and window_setting > 0:
+            self.continuity_window_spin.setValue(int(window_setting))
+        else:
+            self.continuity_window_spin.setValue(200)
+
+        self._update_loudness_continuity_controls_enabled()
 
     def _recalculate_step_start_times(self):
         crossfade = float(self.track_data.get("global_settings", {}).get("crossfade_duration", 0.0))
@@ -1463,6 +1546,17 @@ class TrackEditorApp(QMainWindow):
             if backend_value not in {"thread", "process"}:
                 raise ValueError("Parallel backend must be 'thread' or 'process'.")
             self.track_data["global_settings"]["parallel_backend"] = backend_value
+
+            # Loudness continuity settings
+            self.track_data["global_settings"]["preserve_relative_step_loudness"] = (
+                self.loudness_continuity_checkbox.isChecked()
+            )
+            self.track_data["global_settings"]["continuity_max_db_step"] = (
+                self.continuity_max_db_spin.value()
+            )
+            self.track_data["global_settings"]["continuity_window_ms"] = (
+                self.continuity_window_spin.value()
+            )
         except ValueError as e:
             QMessageBox.critical(self, "Input Error", f"Invalid global settings:\n{e}")
             return False
@@ -1504,6 +1598,25 @@ class TrackEditorApp(QMainWindow):
             backend_index = 0
         self.parallel_backend_combo.setCurrentIndex(backend_index)
         self._update_parallel_controls_enabled()
+
+        # Loudness continuity settings
+        self.loudness_continuity_checkbox.setChecked(
+            bool(settings.get("preserve_relative_step_loudness", False))
+        )
+
+        max_db_setting = settings.get("continuity_max_db_step")
+        if isinstance(max_db_setting, (int, float)) and max_db_setting > 0:
+            self.continuity_max_db_spin.setValue(float(max_db_setting))
+        else:
+            self.continuity_max_db_spin.setValue(3.0)
+
+        window_setting = settings.get("continuity_window_ms")
+        if isinstance(window_setting, (int, float)) and window_setting > 0:
+            self.continuity_window_spin.setValue(int(window_setting))
+        else:
+            self.continuity_window_spin.setValue(200)
+
+        self._update_loudness_continuity_controls_enabled()
 
     def _recalculate_step_start_times(self):
         crossfade = float(self.track_data.get("global_settings", {}).get("crossfade_duration", 0.0))
