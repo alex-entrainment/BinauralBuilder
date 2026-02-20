@@ -72,6 +72,7 @@ UI_EXCLUDED_FUNCTION_NAMES = [
     'spatial_angle_modulation_transition',
     'spatial_angle_modulation_monaural_beat_transition',
     'dual_pulse_binaural_transition',
+    'sam_phase_modulation_transition',
 ]
 
 # Human readable descriptions for synth parameters. These are used to provide
@@ -106,6 +107,19 @@ PARAM_TOOLTIPS = {
         'ampOscPulseDuty': 'Duty cycle for pulse-wave amplitude modulation (0.0–1.0). Only used when ampOscShape is "pulse".',
         'phaseOscFreq': 'Frequency of phase modulation applied to both channels.',
         'phaseOscRange': 'Range of phase modulation in radians.',
+    },
+    'sam_phase_modulation': {
+        'amp': 'Signal amplitude (0–1).',
+        'carrierFreq': 'Carrier / emitted tone frequency in Hz (f_s). The audible pitch.',
+        'modFreq': 'Modulation frequency in Hz (f_m). The entrainment target — how fast the sound appears to orbit. Unlike binaural beats, this can target any frequency including gamma (40–70 Hz).',
+        'peakPhaseDev': 'Peak phase deviation in radians (\u03c6_p). Controls the perceived width of the spatial arc. ~0.55 rad is anatomically realistic for a 300 Hz carrier; larger values create heightened tremolo effects.',
+        'phaseOffsetL': 'Absolute phase offset for the left channel in radians (\u03c6_L). Together with phaseOffsetR, determines the perceived midpoint direction of the sound path.',
+        'phaseOffsetR': 'Absolute phase offset for the right channel in radians (\u03c6_R). Default \u03c0/2 (1.5708) creates lateral movement. When equal to phaseOffsetL, sound appears to move toward/away (tremolo).',
+        'pathType': 'Perceived sound path shape: "open" = pendulum-like oscillation, "closed" = continuous full orbit, "discontinuous" = jumps between discrete positions.',
+        'numSteps': 'Number of discrete positions for the discontinuous path type.',
+        'ampOscDepth': 'Depth of optional amplitude modulation envelope (0–1).',
+        'ampOscFreq': 'Frequency of amplitude modulation in Hz.',
+        'ampOscPhaseOffset': 'Phase offset of amplitude modulation in radians.',
     }
 }
 
@@ -1444,6 +1458,13 @@ class VoiceEditorDialog(QDialog): # Standard class name
             val_to_set = value if value in sound_creator.VALID_SAM_PATHS else sound_creator.VALID_SAM_PATHS[0]
             widget.setCurrentText(str(val_to_set))
             widget.setMinimumWidth(width)
+        elif base_name == 'pathType' and type_hint == 'str':
+            widget = QComboBox()
+            _valid_pm_paths = ['open', 'closed', 'discontinuous']
+            widget.addItems(_valid_pm_paths)
+            val_to_set = value if value in _valid_pm_paths else _valid_pm_paths[0]
+            widget.setCurrentText(str(val_to_set))
+            widget.setMinimumWidth(width)
         elif base_name == 'spatialDecoder' and type_hint == 'str':
             widget = QComboBox()
             widget.addItem('ITD Head (time-delay)', 'itd_head')
@@ -2431,6 +2452,8 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
         "Hybrid QAM Monaural Beat Transition": "hybrid_qam_monaural_beat_transition",
         "Dual Pulse Binaural": "dual_pulse_binaural",
         "Dual Pulse Binaural Transition": "dual_pulse_binaural_transition",
+        "SAM Phase Modulation": "sam_phase_modulation",
+        "SAM Phase Modulation Transition": "sam_phase_modulation_transition",
         # Explicit snake_case mappings to ensure robustness
         "rhythmic_waveshaping": "rhythmic_waveshaping",
         "stereo_am_independent": "stereo_am_independent",
@@ -2443,6 +2466,7 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
         "qam_beat": "qam_beat",
         "hybrid_qam_monaural_beat": "hybrid_qam_monaural_beat",
         "dual_pulse_binaural": "dual_pulse_binaural",
+        "sam_phase_modulation": "sam_phase_modulation",
         "subliminal_encode": "subliminal_encode",
     }
 
@@ -2872,6 +2896,27 @@ def get_default_params_for_function(func_name_from_combo: str, is_transition_mod
                 ('startAmpOscDepth_monaural', 0.0), ('endAmpOscDepth_monaural', 0.0),
                 ('startAmpOscFreq_monaural', 0.0), ('endAmpOscFreq_monaural', 0.0),
                 ('startAmpOscPhaseOffset_monaural', 0.0), ('endAmpOscPhaseOffset_monaural', 0.0),
+                ('initial_offset', 0.0), ('duration', 0.0), ('transition_curve', 'linear')
+            ]
+        },
+        "sam_phase_modulation": {
+            "standard": [
+                ('amp', 0.7), ('carrierFreq', 300.0), ('modFreq', 10.0),
+                ('peakPhaseDev', 1.0), ('phaseOffsetL', 0.0), ('phaseOffsetR', 1.5708),
+                ('pathType', 'open'), ('numSteps', 4),
+                ('ampOscDepth', 0.0), ('ampOscFreq', 0.0), ('ampOscPhaseOffset', 0.0)
+            ],
+            "transition": [
+                ('startAmp', 0.7), ('endAmp', 0.7),
+                ('startCarrierFreq', 300.0), ('endCarrierFreq', 300.0),
+                ('startModFreq', 10.0), ('endModFreq', 10.0),
+                ('startPeakPhaseDev', 1.0), ('endPeakPhaseDev', 1.0),
+                ('startPhaseOffsetL', 0.0), ('endPhaseOffsetL', 0.0),
+                ('startPhaseOffsetR', 1.5708), ('endPhaseOffsetR', 1.5708),
+                ('pathType', 'open'), ('numSteps', 4),
+                ('startAmpOscDepth', 0.0), ('endAmpOscDepth', 0.0),
+                ('startAmpOscFreq', 0.0), ('endAmpOscFreq', 0.0),
+                ('startAmpOscPhaseOffset', 0.0), ('endAmpOscPhaseOffset', 0.0),
                 ('initial_offset', 0.0), ('duration', 0.0), ('transition_curve', 'linear')
             ]
         },
